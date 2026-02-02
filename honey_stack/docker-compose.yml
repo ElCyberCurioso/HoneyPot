@@ -1,0 +1,94 @@
+version: "3"
+
+services:
+  # --- Honeypot: SSH & Telnet ---
+  cowrie:
+    image: cowrie/cowrie:latest
+    container_name: cowrie
+    hostname: srv-ssh-01
+    restart: always
+    volumes:
+      - ./cowrie/etc/cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg
+      - cowrie-var:/cowrie/cowrie-git/var
+    networks:
+      - honeynet
+    ports:
+      - "2222:2222" # Internal port, we will map 22 host -> 2222 container via firewall
+      - "2223:2223" # Telnet
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+
+  # --- Honeypot: Network Services (SMB, FTP, MSSQL, HTTP-Trap) ---
+  dionaea:
+    image: dinotools/dionaea:latest
+    container_name: dionaea
+    restart: always
+    networks:
+      - honeynet
+    ports:
+      - "21:21"     # FTP (Only if Plesk doesn't use it or uses another IP)
+      - "42:42"
+      - "445:445"   # SMB
+      - "135:135"
+      - "1433:1433" # MSSQL
+      - "3306:3306" # MySQL (Risky if Plesk uses it externally, verify first)
+      - "5060:5060" # SIP
+      - "5061:5061"
+    volumes:
+      - dionaea-var:/opt/dionaea/var
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+
+  # --- Logging: Collector ---
+  promtail:
+    image: grafana/promtail:latest
+    container_name: honey_promtail
+    volumes:
+      - ./promtail/config.yaml:/etc/promtail/config.yaml
+      - cowrie-var:/var/log/cowrie:ro
+      - dionaea-var:/var/log/dionaea:ro
+    command: -config.file=/etc/promtail/config.yaml
+    networks:
+      - honeynet
+    depends_on:
+      - loki
+
+  # --- Logging: Aggregator ---
+  loki:
+    image: grafana/loki:latest
+    container_name: honey_loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - honeynet
+
+  # --- Visualization ---
+  grafana:
+    image: grafana/grafana:latest
+    container_name: honey_grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=HoneyAdminSecurePass123!
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    networks:
+      - honeynet
+    depends_on:
+      - loki
+
+networks:
+  honeynet:
+    driver: bridge
+
+volumes:
+  cowrie-var:
+  dionaea-var:

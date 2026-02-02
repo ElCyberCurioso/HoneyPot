@@ -1,0 +1,17 @@
+# Docker
+.env
+docker-compose.override.yml
+
+# Logs and Data
+*.log
+*.json
+*.gz
+/honey_stack/cowrie/var/
+/honey_stack/dionaea/var/
+
+# Grafana
+/honey_stack/grafana/data/
+
+# OS specific
+.DS_Store
+Thumbs.db
